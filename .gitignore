@@ -1,0 +1,30 @@
+/target
+
+# macOS
+.DS_Store
+
+# Docs build
+.docs
+
+# hypothesis
+.hypothesis
+
+/devel
+
+.ipynb_checkpoints
+.vscode
+
+# uv development
+icechunk-python/uv.lock
+
+# pixi environments
+.pixi
+*.egg-info
+
+# Jetbrains IDE
+.idea/
+# pixi environments
+.pixi/*
+!.pixi/config.toml
+
+.cache/

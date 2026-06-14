@@ -1,0 +1,137 @@
+volumes:
+  rustfs_data:
+  azurite-data:
+
+services:
+  rustfs:
+    container_name: icechunk_rustfs
+    image: rustfs/rustfs:1.0.0-beta.6
+    hostname: rustfs
+    healthcheck:
+      test: curl 127.0.0.1:9000/health
+      interval: 1s
+      retries: 30
+    entrypoint: |
+        /bin/sh -c '
+        for bucket in testbucket
+        do
+          echo creating bucket "$$bucket";
+          mkdir -p /data/"$$bucket"
+        done;
+
+        rustfs --access-key test123 --secret-key test123 --console-enable /data
+        '
+    volumes:
+      - rustfs_data:/data
+    ports:
+      - '4200:9000'
+      - '4201:9001'
+
+  rustfs_init:
+    container_name: icechunk_rustfs_init
+    image: rustfs/rc:v0.1.19
+    restart: "no"
+    depends_on:
+      rustfs:
+        condition: service_healthy
+        restart: true
+    entrypoint:
+      - /bin/sh
+      - '-c'
+      - |
+        set -ex
+
+        rc alias set local http://rustfs:9000 test123 test123
+        rc admin user add local readonly basicuser
+
+        echo '{
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AllowGetObjectOnly",
+              "Effect": "Allow",
+              "Principal": { "AWS": ["readonly"] },
+              "Action": [
+                "s3:GetObject"
+              ],
+              "Resource": [
+                "arn:aws:s3:::testbucket",
+                "arn:aws:s3:::testbucket/*"
+              ]
+            }
+          ]
+        }' > policy.json
+
+        rc admin policy create local readonly policy.json
+        rc admin policy attach local --user readonly readonly
+
+        rc admin user add local modify modifydata
+
+        echo '{
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Sid": "AllowToModify",
+              "Effect": "Allow",
+              "Principal": { "AWS": ["modify"] },
+              "Action": [
+                "s3:GetObject",
+                "s3:PutObject",
+                "s3:DeleteObject",
+                "s3:ListBucket"
+              ],
+              "Resource": [
+                "arn:aws:s3:::testbucket",
+                "arn:aws:s3:::testbucket/*"
+              ]
+            }
+          ]
+        }' > policy.json
+
+        rc admin policy create local modify policy.json
+        rc admin policy attach local --user modify modify
+
+        exit 0
+
+  toxiproxy:
+    container_name: icechunk_toxiproxy
+    image: ghcr.io/shopify/toxiproxy
+    ports:
+      - '8474:8474'
+      - '9002:9002'
+      - '9003:9003'
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.33.0
+    container_name: azurite
+    hostname: azurite
+    healthcheck:
+      test: nc 127.0.0.1 10000 -z
+      interval: 1s
+      retries: 30
+    command: azurite --silent --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 -l /workspace
+    ports:
+      - "10000:10000" # Blob
+      - "10001:10001" # Queue
+      - "10002:10002" # Table
+    volumes:
+      - azurite-data:/workspace
+
+  azurite-init:
+    image: mcr.microsoft.com/azure-storage/azurite:3.33.0
+    container_name: azurite_init
+    restart: "no"
+    depends_on:
+      azurite:
+        condition: service_healthy
+        restart: true
+    entrypoint: |
+        /bin/sh -c '
+        apk add --no-cache curl
+        for _ in {1..10}; do
+            if curl --silent --fail -XPUT "http://azurite:10000/devstoreaccount1/testcontainer?sv=2023-01-03&ss=btqf&srt=sco&spr=https%2Chttp&st=2025-01-06T14%3A53%3A30Z&se=2035-01-07T14%3A53%3A00Z&sp=rwdftlacup&sig=jclETGilOzONYp4Y0iK9SpVRLGyehaS5lg5booJ9VYA%3D&restype=container"; then
+            break
+            fi
+            sleep 1
+        done
+        '

@@ -1,0 +1,94 @@
+[graph]
+all-features = true
+# shuttle crates are only used for concurrency testing and lack license metadata.
+exclude = [
+  "shuttle",
+  "shuttle-tokio",
+  "shuttle-tokio-impl",
+  "shuttle-tokio-impl-inner",
+  "shuttle-tokio-macros-impl",
+]
+
+[advisories]
+version = 2
+# only fail for direct unmaintained dependencies, this can only be used with rustc 1.85
+unmaintained = "workspace"
+ignore = [
+  # generator crate: transitive dev-dependency via noxious-client, only used in tests
+  "RUSTSEC-2020-0151",
+  # rustls-webpki 0.101.7 name constraint bugs: transitive dep via aws-smithy-http-client
+  # -> rustls 0.21. No upgrade path until AWS SDK drops rustls 0.21. Low impact: reachable
+  # only after signature verification and requires CA misissuance to exploit.
+  "RUSTSEC-2026-0098",
+  "RUSTSEC-2026-0099",
+  # rustls-webpki v0.101.7 has a panic related to certificate list revocation.
+  # we don't enable the `clr` feature that would trigger it.
+  "RUSTSEC-2026-0104",
+]
+
+[licenses]
+# List of explicitly allowed licenses
+# See https://spdx.org/licenses/ for list of possible licenses
+# [possible values: any SPDX 3.11 short identifier (+ optional exception)].
+# This list was generated using:
+# https://github.com/earth-mover/arraylake/pull/1067/files
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "MPL-2.0",
+  "ISC",
+  "OpenSSL",
+  "Unicode-DFS-2016",
+  "CC0-1.0",
+  "Unicode-3.0",
+  "Zlib",
+  "CDLA-Permissive-2.0",
+]
+# The confidence threshold for detecting a license from license text.
+# The higher the value, the more closely the license text must be to the
+# canonical license text of a valid SPDX license file.
+# [possible values: any between 0.0 and 1.0].
+confidence-threshold = 0.8
+# Allow 1 or more licenses on a per-crate basis, so that particular licenses
+# aren't accepted for every possible crate as with the normal allow list
+exceptions = [
+  # Each entry is the crate and version constraint, and its specific allow
+  # list
+  #{ allow = ["Zlib"], name = "adler32", version = "*" },
+]
+
+[licenses.private]
+ignore = true
+
+[[licenses.clarify]]
+name = "ring"
+expression = "MIT AND ISC AND OpenSSL"
+license-files = [
+  # Each entry is a crate relative path, and the (opaque) hash of its contents
+  { path = "LICENSE", hash = 0xbd0eed23 },
+]
+
+
+[bans]
+# Lint level for when multiple versions of the same crate are detected
+multiple-versions = "warn"
+# Lint level for when a crate version requirement is `*`
+wildcards = "warn"
+workspace-default-features = "allow"
+external-default-features = "allow"
+allow = [
+  #{ name = "ansi_term", version = "=0.11.0" },
+]
+# List of crates to deny
+deny = [
+  # Each entry the name of a crate and a version range. If version is
+  # not specified, all versions will be matched.
+  #{ name = "ansi_term", version = "=0.11.0" },
+  #
+  # Wrapper crates can optionally be specified to allow the crate when it
+  # is a direct dependency of the otherwise banned crate
+  #{ name = "ansi_term", version = "=0.11.0", wrappers = [] },
+]

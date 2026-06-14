@@ -1,0 +1,66 @@
+name: publish rust library
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_NET_RETRY: 10
+  CI: 1
+  RUST_BACKTRACE: short
+  RUSTFLAGS: "-D warnings"
+  PIXI_VERSION: "v0.63.2"
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Check and publish
+    runs-on: ubuntu-latest
+    permissions:
+       id-token: write  # needed to publish to crates.io
+
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          persist-credentials: false
+
+      - uses: prefix-dev/setup-pixi@5185adfbffb4bd703da3010310260805d89ebb11 # v0.9.6
+        with:
+          pixi-version: ${{ env.PIXI_VERSION }}
+          cache: true
+          activate-environment: true
+          manifest-path: icechunk-python/pyproject.toml
+
+      - name: Stand up docker services
+        run: just contup
+
+      - name: Wait for containers to be ready
+        run: just contwait
+
+      # TODO: not reusing cache to avoid a potentially poisoned one,
+      #       but should be fine to reuse the one from main?
+      #- name: Cache Dependencies
+      #  uses: Swatinem/rust-cache@42dc69e1aa15d09112580998cf2ef0119e2e91ae # v2
+      #  with:
+      #    prefix-key: "rust-py314"
+      #    shared-key: "rust"
+
+      - name: Check
+        run: |
+          just pre-commit-ci
+
+      - name: Setup git committer
+        run: |
+          git config --global user.email "joe@earthmover.io"
+          git config --global user.name "Joe Hamman"
+
+      - name: Publish workspace crates to crates.io
+        run: just publish-crates
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
